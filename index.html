@@ -19,6 +19,7 @@ header h1{font-size:16px;margin:0 8px 0 0}
 .secbtn{border:1px solid #c0392b;color:#c0392b;background:#fff;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer}
 .secbtn.on{background:#c0392b;color:#fff}
 .pop b{font-size:14px}.pop .src{color:#5b6b6f;font-size:11px;margin-top:4px}.pop a{margin-right:10px}
+.ord{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}.ord button{border:1px solid #b9c4c7;background:#fff;border-radius:4px;font-size:10px;line-height:1;padding:2px 4px;cursor:pointer;color:#36474b}
 .opa{display:flex;align-items:center;gap:6px;margin:0 0 4px 20px;font-size:11px;color:#5b6b6f}.opa input{width:110px;margin:0}
 .legend{background:rgba(255,255,255,.94);padding:8px 10px;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:12px;line-height:1.6;max-width:240px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
@@ -48,6 +49,9 @@ var floodL1 = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l1_s
 var hill = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/hillshademap/{z}/{x}/{y}.png', { attribution: gsiAttr + '（陰影起伏図）', opacity: 0.45, maxNativeZoom: 16, maxZoom: 18 });
 // 一番古い地形図：今昔マップ on the web（©谷謙二）中京圏 1888〜1898年（陸地測量部 2万分1）。TMS なので tms:true
 var old1890 = L.tileLayer('https://ktgis.net/kjmapw/kjtilemap/chukyo/2man/{z}/{x}/{y}.png', { tms: true, attribution: '<a href="https://ktgis.net/kjmapw/" target="_blank">今昔マップ on the web</a>（©谷謙二）', opacity: 1, minZoom: 8, maxNativeZoom: 16, maxZoom: 18 });
+// 重ねる地図はそれぞれ専用の pane に入れ、一覧の並び順で上下（zIndex）を決める
+var PN = 0; function usePane() { var n = 'ov' + (PN++); map.createPane(n); return n; }
+[old1890, lcm, flood, floodL1, hill].forEach(function (l) { l._pn = usePane(); l.options.pane = l._pn; });
 pale.addTo(map);
 if (!SHOT) { hill.addTo(map); lcm.addTo(map); }
 var OVL = { '旧版地形図 1888〜1898年（今昔マップ・中京圏）': old1890, '治水地形分類図（ズーム11以上）': lcm, '洪水浸水想定区域（想定最大規模）': flood, '洪水浸水想定区域（計画規模）': floodL1, '陰影起伏図': hill };
@@ -67,6 +71,19 @@ if (!SHOT) {
       r.oninput = function () { o.layer.setOpacity(r.value / 100); v.textContent = '不透明度 ' + r.value + '%'; };
       row.appendChild(r); row.appendChild(v); lab.appendChild(row);
     });
+    // 並べ替えボタン（▲▼）
+    this._layers.filter(function (o) { return o.overlay; }).forEach(function (o) {
+      var inp = [].slice.call(ctl._overlaysList.querySelectorAll('input[type=checkbox]')).filter(function (i) { return i.layerId === L.stamp(o.layer); })[0];
+      if (!inp) return;
+      var span = inp.closest('label').querySelector('span');
+      var box = document.createElement('span'); box.className = 'ord';
+      [['▲', -1, '上へ（手前に描く）'], ['▼', 1, '下へ（奥に描く）']].forEach(function (a) {
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = a[0]; b.title = a[2];
+        b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); moveOverlay(o, a[1]); };
+        box.appendChild(b);
+      });
+      span.insertBefore(box, span.firstChild);
+    });
     return this;
   };
   ctl._update();
@@ -76,6 +93,7 @@ var groups = {};
 Object.keys(DAYS).forEach(function (d) { groups[d] = L.layerGroup().addTo(map); });
 function esc(s) { var e = document.createElement('span'); e.textContent = s || ''; return e.innerHTML; }
 var R = D.routes || {}, routeLayer = L.layerGroup().addTo(map), rgroups = {};
+routeLayer._pn = usePane();
 if (Object.keys(R).length && typeof ctl !== 'undefined' && ctl) ctl.addOverlay(routeLayer, '走るルート');
 Object.keys(R).forEach(function (d) {
   var r = R[d], c = DAYS[d].color;
@@ -83,8 +101,8 @@ Object.keys(R).forEach(function (d) {
   var pop = '<div class="pop"><b>' + esc(r.name) + '</b><div>約' + r.km + 'km・獲得標高 約' + r.gain + 'm</div>' +
     '<div class="src">出典：Ride with GPS（当日は現場で変わることがある）</div>' +
     '<div style="margin-top:6px"><a href="' + esc(r.src) + '" target="_blank">Ride with GPS で開く</a></div></div>';
-  L.polyline(r.ll, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(rgroups[d]);
-  L.polyline(r.ll, { color: c, weight: 4, opacity: 0.9 }).bindPopup(pop).addTo(rgroups[d]);
+  L.polyline(r.ll, { pane: routeLayer._pn, color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(rgroups[d]);
+  L.polyline(r.ll, { pane: routeLayer._pn, color: c, weight: 4, opacity: 0.9 }).bindPopup(pop).addTo(rgroups[d]);
   [[r.ll[0], 'S'], [r.ll[r.ll.length - 1], 'G']].forEach(function (a) {
     L.marker(a[0], { icon: L.divIcon({ className: '', iconSize: [20, 20], iconAnchor: [10, 10],
       html: '<div class="pin" style="width:16px;height:16px;background:#fff;color:' + c + ';border:2px solid ' + c + ';font-size:10px">' + a[1] + '</div>' }),
@@ -119,10 +137,12 @@ if (SHOT || PUB) document.getElementById('secbtn').style.display = 'none';
 // 浸水域（GeoJSON）。透過度スライダー用に setOpacity を足す
 var DEPTH = { 1: '#9ecae1', 2: '#4292c6', 3: '#2166ac', 4: '#08306b' };
 (D.floods || []).forEach(function (f) {
+  var pn = usePane();
   var lay = L.geoJSON(f.fc, {
+    pane: pn,
     style: function (ft) { var c = f.color === 'depth' ? (DEPTH[ft.properties.c] || '#4292c6') : f.color;
       return { color: c, weight: f.color === 'depth' ? 0 : 1, opacity: 0.7, fillColor: c, fillOpacity: 0.5 }; },
-    pointToLayer: function (ft, ll) { return L.circleMarker(ll, { radius: 5, color: '#c0392b', weight: 2, fillColor: '#fff', fillOpacity: 1 }); },
+    pointToLayer: function (ft, ll) { return L.circleMarker(ll, { pane: pn, radius: 5, color: '#c0392b', weight: 2, fillColor: '#fff', fillOpacity: 1 }); },
     onEachFeature: function (ft, l) {
       var p = ft.properties, t = '<div class="pop"><b>' + esc(f.name) + '</b>';
       if (p.pt) t += '<div>SNSの写真から仮定した浸水深 ' + p.d + 'm（この点をもとに周りを推定）</div>';
@@ -130,6 +150,7 @@ var DEPTH = { 1: '#9ecae1', 2: '#4292c6', 3: '#2166ac', 4: '#08306b' };
       l.bindPopup(t + '<div class="src">出典：' + esc(f.src) + '</div></div>');
     }
   });
+  lay._pn = pn;
   // 不透明度スライダー用（面の塗りの濃さを変える。点はそのまま）
   lay.setOpacity = function (o) {
     lay.options.opacity = o;
@@ -138,6 +159,27 @@ var DEPTH = { 1: '#9ecae1', 2: '#4292c6', 3: '#2166ac', 4: '#08306b' };
   lay.setOpacity(0.5);
   if (typeof ctl !== 'undefined' && ctl) ctl.addOverlay(lay, f.name);
 });
+
+// 重ねる地図の並び順（上ほど手前に描く）。▲▼で入れ替えられる
+var ORDER = ['走るルート', 'R8.9.8', '東海豪雨', 'S47.7', '伊勢湾台風', '想定最大規模', '計画規模', '治水地形分類図', '陰影起伏図', '旧版地形図'];
+function rank(name) { for (var i = 0; i < ORDER.length; i++) if (name.indexOf(ORDER[i]) >= 0) return i; return 99; }
+function applyZ() {
+  if (typeof ctl === 'undefined' || !ctl) return;
+  var ov = ctl._layers.filter(function (o) { return o.overlay; });
+  ov.forEach(function (o, i) { if (o.layer._pn) map.getPane(o.layer._pn).style.zIndex = 250 + (ov.length - i) * 10; });
+}
+function moveOverlay(o, dir) {
+  var L_ = ctl._layers, ov = L_.filter(function (x) { return x.overlay; }), i = ov.indexOf(o), j = i + dir;
+  if (j < 0 || j >= ov.length) return;
+  ov[i] = ov[j]; ov[j] = o;
+  ctl._layers = L_.filter(function (x) { return !x.overlay; }).concat(ov);
+  ctl._update(); applyZ();
+}
+if (typeof ctl !== 'undefined' && ctl) {
+  var ov0 = ctl._layers.filter(function (o) { return o.overlay; }).sort(function (a, b) { return rank(a.name) - rank(b.name); });
+  ctl._layers = ctl._layers.filter(function (o) { return !o.overlay; }).concat(ov0);
+  ctl._update(); applyZ();
+}
 
 // ラベルは右→左→上→下の順に、他の丸・ラベル・画面の外と重ならない向きを選ぶ
 var ctx = document.createElement('canvas').getContext('2d');
@@ -183,7 +225,7 @@ var Legend = L.Control.extend({ options: { position: 'bottomleft' }, onAdd: func
     '<div><i style="background:#fff;border:2px dashed #888;width:9px;height:9px"></i>ルート外（所長のおすすめ）</div>' +
     (Object.keys(R).length ? '<div><i style="width:16px;height:4px;border-radius:2px;background:#555"></i>走るルート（S＝出発・G＝終点）</div>' : '') +
     (PUB ? '' : '<div><i style="background:#fff;outline:3px solid #c0392b;width:10px;height:10px"></i></div>') +
-    '<small>番号はおおよその走る順。点を押すと説明。ズーム14以上で名前を表示。下の一覧で地図の重ね合わせを切り替えられる。</small>';
+    '<small>番号はおおよその走る順。点を押すと説明。ズーム14以上で名前を表示。下の一覧で地図の重ね合わせを切り替えられる（▲▼で上下を入れ替え、上ほど手前）。</small>';
   return div; } });
 if (!SHOT) new Legend().addTo(map);
 
