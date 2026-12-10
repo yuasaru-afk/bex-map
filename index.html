@@ -19,7 +19,7 @@ header h1{font-size:16px;margin:0 8px 0 0}
 .secbtn{border:1px solid #c0392b;color:#c0392b;background:#fff;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer}
 .secbtn.on{background:#c0392b;color:#fff}
 .pop b{font-size:14px}.pop .src{color:#5b6b6f;font-size:11px;margin-top:4px}.pop a{margin-right:10px}
-.ord{display:inline-flex;gap:2px;margin-right:4px;vertical-align:middle}.ord button{border:1px solid #b9c4c7;background:#fff;border-radius:4px;font-size:10px;line-height:1;padding:2px 4px;cursor:pointer;color:#36474b}
+.ord{display:flex;gap:3px;margin:6px 0 1px 0}.ord button{border:1px solid #b9c4c7;background:#fff;border-radius:4px;font-size:10px;line-height:1;padding:2px 4px;cursor:pointer;color:#36474b}
 .opa{display:flex;align-items:center;gap:6px;margin:0 0 4px 20px;font-size:11px;color:#5b6b6f}.opa input{width:110px;margin:0}
 .legend{background:rgba(255,255,255,.94);padding:8px 10px;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:12px;line-height:1.6;max-width:240px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
@@ -43,10 +43,10 @@ var gsiAttr = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target=
 var pale = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png', { attribution: gsiAttr, maxZoom: 18 });
 var std = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { attribution: gsiAttr, maxZoom: 18 });
 var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri World Imagery', maxZoom: 18 });
-var lcm = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/lcmfc2/{z}/{x}/{y}.png', { attribution: gsiAttr + '（治水地形分類図）', opacity: 0.6, minZoom: 11, maxNativeZoom: 16, maxZoom: 18 });
+var lcm = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/lcmfc2/{z}/{x}/{y}.png', { attribution: gsiAttr + '（治水地形分類図）', opacity: 0.3, minZoom: 11, maxNativeZoom: 16, maxZoom: 18 });
 var flood = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l2_shinsuishin_data/{z}/{x}/{y}.png', { attribution: 'ハザードマップポータル（洪水浸水想定区域・想定最大規模）', opacity: 0.6, maxNativeZoom: 17, maxZoom: 18 });
 var floodL1 = L.tileLayer('https://disaportaldata.gsi.go.jp/raster/01_flood_l1_shinsuishin_newlegend_data/{z}/{x}/{y}.png', { attribution: 'ハザードマップポータル（洪水浸水想定区域・計画規模）', opacity: 0.6, maxNativeZoom: 17, maxZoom: 18 });
-var hill = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/hillshademap/{z}/{x}/{y}.png', { attribution: gsiAttr + '（陰影起伏図）', opacity: 0.45, maxNativeZoom: 16, maxZoom: 18 });
+var hill = L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/hillshademap/{z}/{x}/{y}.png', { attribution: gsiAttr + '（陰影起伏図）', opacity: 0.7, maxNativeZoom: 16, maxZoom: 18 });
 // 一番古い地形図：今昔マップ on the web（©谷謙二）中京圏 1888〜1898年（陸地測量部 2万分1）。TMS なので tms:true
 var old1890 = L.tileLayer('https://ktgis.net/kjmapw/kjtilemap/chukyo/2man/{z}/{x}/{y}.png', { tms: true, attribution: '<a href="https://ktgis.net/kjmapw/" target="_blank">今昔マップ on the web</a>（©谷謙二）', opacity: 1, minZoom: 8, maxNativeZoom: 16, maxZoom: 18 });
 // 重ねる地図はそれぞれ専用の pane に入れ、一覧の並び順で上下（zIndex）を決める
@@ -75,14 +75,14 @@ if (!SHOT) {
     this._layers.filter(function (o) { return o.overlay; }).forEach(function (o) {
       var inp = [].slice.call(ctl._overlaysList.querySelectorAll('input[type=checkbox]')).filter(function (i) { return i.layerId === L.stamp(o.layer); })[0];
       if (!inp) return;
-      var span = inp.closest('label').querySelector('span');
-      var box = document.createElement('span'); box.className = 'ord';
+      var lab = inp.closest('label');
+      var box = document.createElement('div'); box.className = 'ord';
       [['▲', -1, '上へ（手前に描く）'], ['▼', 1, '下へ（奥に描く）']].forEach(function (a) {
         var b = document.createElement('button'); b.type = 'button'; b.textContent = a[0]; b.title = a[2];
         b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); moveOverlay(o, a[1]); };
         box.appendChild(b);
       });
-      span.insertBefore(box, span.firstChild);
+      lab.insertBefore(box, lab.firstChild);   // レイヤ名の上に並べる
     });
     return this;
   };
