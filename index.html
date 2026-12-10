@@ -15,6 +15,7 @@ header h1{font-size:16px;margin:0 8px 0 0}
 .pin{display:flex;align-items:center;justify-content:center;border-radius:50%;font:700 12px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .lbl{background:rgba(255,255,255,.93);border:none;box-shadow:0 1px 3px rgba(0,0,0,.3);font-weight:700;font-size:11.5px;padding:1px 6px}
 .lbl::before{display:none}
+.hlbl{background:rgba(255,255,255,.88);border:none;box-shadow:0 1px 2px rgba(0,0,0,.25);font-size:11px;font-weight:700;color:#4a3a2a;padding:0 4px}.hlbl::before{display:none}.hl-off .hlbl{display:none}
 .sec{background:#fdecea;border-left:4px solid #c0392b;padding:4px 6px;margin-top:6px;font-size:12px}
 .secbtn{border:1px solid #c0392b;color:#c0392b;background:#fff;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer}
 .secbtn.on{background:#c0392b;color:#fff}
@@ -26,6 +27,25 @@ header h1{font-size:16px;margin:0 8px 0 0}
 .legend small{color:#5b6b6f;display:block;line-height:1.4;margin-top:4px}
 body.shot header,body.shot .leaflet-control-container{display:none}
 body.shot{overflow:hidden}body.shot #map{flex:none;width:560px;height:620px}
+html,body{height:100dvh}
+.mbtn,.locbtn{background:#fff;border:1px solid #b9c4c7;border-radius:8px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer;color:#1d2a2e}
+.mbtn{padding:8px 12px;font-size:14px}.locbtn{width:34px;height:34px;font-size:18px;line-height:1;padding:0}
+.panel-hidden .legend,.panel-hidden .leaflet-control-layers{display:none}
+.panel-open .leaflet-bottom.leaflet-left{pointer-events:auto;overflow-y:auto;max-height:calc(100% - 10px);-webkit-overflow-scrolling:touch}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1000;background:rgba(29,42,46,.9);color:#fff;padding:6px 12px;border-radius:8px;font-size:13px;display:none}
+@media (max-width:700px){
+ header{padding:6px 8px;gap:6px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ header h1{font-size:14px;white-space:nowrap;margin-right:2px}
+ .days{display:flex;flex-wrap:nowrap}
+ .days button,.secbtn{white-space:nowrap;padding:7px 11px;font-size:13px}
+ .leaflet-control-layers{font-size:14px}.leaflet-control-layers label{line-height:1.7;margin-bottom:2px}
+ .ord button{font-size:13px;padding:5px 10px}
+ .opa input{width:150px}
+ .legend{max-width:none;font-size:13px}
+ .leaflet-popup-content{font-size:14px;line-height:1.5}
+ .leaflet-touch .leaflet-bar a{width:36px;height:36px;line-height:36px}
+ .leaflet-control-attribution{max-width:46vw;white-space:normal;font-size:9px;line-height:1.3;text-align:right}
+}
 </style></head><body>
 <header><h1>チャリBEX 見どころ地図</h1><div class="days" id="days"></div><button id="secbtn" hidden></button></header>
 <div id="nojs" style="padding:16px;font-size:15px;line-height:1.7">地図を表示できていません。メールのプレビューやスマホのメールアプリでは地図が出ないことがあります。ファイルを保存してから、Chrome・Edge・Safari などのブラウザで開いてください。</div>
@@ -167,11 +187,13 @@ var histLayer = L.layerGroup(); histLayer._pn = usePane();
   var c = HC[h.k], g = /古戦場|戦い/.test(h.name) ? '戦' : (/寺/.test(h.name) && !/城/.test(h.name) ? '寺' : '城');
   L.marker([h.lat, h.lon], { pane: histLayer._pn, icon: L.divIcon({ className: '', iconSize: [20, 20], iconAnchor: [10, 10],
     html: '<div style="width:18px;height:18px;border-radius:3px;background:#fff;border:2px solid ' + c + ';color:' + c + ';font:700 11px/18px system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.4)">' + g + '</div>' }) })
-    .bindTooltip(h.name, { direction: 'top', offset: [0, -10] })
+    .bindTooltip(h.name, { permanent: true, direction: 'right', offset: [10, 0], className: 'hlbl' })
     .bindPopup('<div class="pop"><b>' + esc(h.name) + '</b>（' + HN[h.k] + '）<div>' + esc(h.desc) + '</div><div class="src">位置：Wikidata</div>' +
       '<div style="margin-top:6px"><a href="https://www.google.com/maps/search/?api=1&query=' + h.lat + ',' + h.lon + '" target="_blank">Google マップ</a></div></div>')
     .addTo(histLayer);
 });
+function histLbl() { map.getContainer().classList.toggle('hl-off', map.getZoom() < 11); }
+map.on('zoomend', histLbl); histLbl();
 if ((D.hist || []).length) { histLayer.addTo(map); if (typeof ctl !== 'undefined' && ctl) ctl.addOverlay(histLayer, '戦跡・城跡'); }
 
 // 重ねる地図の並び順（上ほど手前に描く）。▲▼で入れ替えられる
@@ -238,11 +260,41 @@ var Legend = L.Control.extend({ options: { position: 'bottomleft' }, onAdd: func
   div.innerHTML = Object.keys(DAYS).map(function (d) { return '<div><i style="background:' + DAYS[d].color + '"></i>' + DAYS[d].label + '</div>'; }).join('') +
     '<div><i style="background:#fff;border:2px dashed #888;width:9px;height:9px"></i>ルート外（所長のおすすめ）</div>' +
     (Object.keys(R).length ? '<div><i style="width:16px;height:4px;border-radius:2px;background:#555"></i>走るルート（S＝出発・G＝終点）</div>' : '') +
-    ((D.hist || []).length ? '<div><i style="border-radius:2px;background:#fff;border:2px solid #7a1f1f;width:9px;height:9px"></i>戦跡・城跡（城・戦・寺の印。紫＝尾張、茶＝三河）</div>' : '') +
+    ((D.hist || []).length ? '<div><i style="border-radius:2px;background:#fff;border:2px solid #7a1f1f;width:9px;height:9px"></i>戦跡・城跡（城・戦・寺の印。ズーム11以上で名前。紫＝尾張、茶＝三河）</div>' : '') +
     (PUB ? '' : '<div><i style="background:#fff;outline:3px solid #c0392b;width:10px;height:10px"></i></div>') +
     '<small>番号はおおよその走る順。点を押すと説明。ズーム14以上で名前を表示。下の一覧で地図の重ね合わせを切り替えられる（▲▼で上下を入れ替え、上ほど手前）。</small>';
   return div; } });
 if (!SHOT) new Legend().addTo(map);
+// 凡例とレイヤ一覧の出し入れ（スマホでは最初は畳む）、現在地ボタン
+var MOBILE = window.matchMedia('(max-width: 700px)').matches;
+var toast = document.createElement('div'); toast.className = 'toast'; map.getContainer().appendChild(toast);
+function say(t) { toast.textContent = t; toast.style.display = 'block'; clearTimeout(say._t); say._t = setTimeout(function () { toast.style.display = 'none'; }, 4000); }
+if (!SHOT) {
+  var panelOpen = !MOBILE, tgBtn;
+  function setPanel(v) {
+    panelOpen = v; var c = map.getContainer();
+    c.classList.toggle('panel-hidden', !v); c.classList.toggle('panel-open', v);
+    tgBtn.textContent = v ? '✕ 凡例・地図の切替を閉じる' : '☰ 凡例・地図の切替';
+  }
+  var Toggle = L.Control.extend({ options: { position: 'bottomleft' }, onAdd: function () {
+    var b = L.DomUtil.create('button', 'mbtn'); b.type = 'button'; tgBtn = b;
+    L.DomEvent.disableClickPropagation(b); L.DomEvent.on(b, 'click', function () { setPanel(!panelOpen); });
+    return b; } });
+  new Toggle().addTo(map); setPanel(panelOpen);
+  var Loc = L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
+    var b = L.DomUtil.create('button', 'locbtn'); b.type = 'button'; b.title = '現在地'; b.textContent = '◎';
+    L.DomEvent.disableClickPropagation(b); L.DomEvent.on(b, 'click', function () { say('現在地を探しています…'); map.locate({ setView: true, maxZoom: 15, enableHighAccuracy: true }); });
+    return b; } });
+  new Loc().addTo(map);
+  var here = L.layerGroup().addTo(map);
+  map.on('locationfound', function (e) {
+    here.clearLayers();
+    L.circle(e.latlng, { radius: e.accuracy, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(here);
+    L.circleMarker(e.latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(here);
+    say('現在地（誤差 約' + Math.round(e.accuracy) + 'm）');
+  });
+  map.on('locationerror', function () { say('現在地が取れませんでした（位置情報の許可を確認してください）'); });
+}
 
 var cur = '0';
 function show(day) {
