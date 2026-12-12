@@ -29,7 +29,7 @@ body.shot header,body.shot .leaflet-control-container{display:none}
 body.shot{overflow:hidden}body.shot #map{flex:none;width:560px;height:620px}
 html,body{height:100dvh}
 .mbtn,.locbtn{background:#fff;border:1px solid #b9c4c7;border-radius:8px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer;color:#1d2a2e}
-.mbtn{padding:8px 12px;font-size:14px}.locbtn{width:34px;height:34px;font-size:18px;line-height:1;padding:0}
+.mbtn{padding:8px 12px;font-size:14px}.locbtn.on{background:#1a73e8;color:#fff;border-color:#1a73e8}.locbtn{width:34px;height:34px;font-size:18px;line-height:1;padding:0}
 .panel-hidden .legend,.panel-hidden .leaflet-control-layers{display:none}
 .panel-open .leaflet-bottom.leaflet-left{pointer-events:auto;overflow-y:auto;max-height:calc(100% - 10px);-webkit-overflow-scrolling:touch}
 .toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:1000;background:rgba(29,42,46,.9);color:#fff;padding:6px 12px;border-radius:8px;font-size:13px;display:none}
@@ -281,19 +281,40 @@ if (!SHOT) {
     L.DomEvent.disableClickPropagation(b); L.DomEvent.on(b, 'click', function () { setPanel(!panelOpen); });
     return b; } });
   new Toggle().addTo(map); setPanel(panelOpen);
+  // 現在地：スマホは開いたら自動で追跡（青い点を動かし続ける）。◎で現在地へ移動し、地図を指で動かすまで付いていく
+  map.createPane('here'); map.getPane('here').style.zIndex = 645; map.getPane('here').style.pointerEvents = 'none';
+  var here = L.layerGroup().addTo(map), last = null, follow = false, watching = false, firstFix = true, errShown = false, locBtn;
+  var area = L.latLngBounds((D.points || []).map(function (p) { return [p.lat, p.lon]; })).pad(0.3);
+  function startWatch() {
+    if (watching) return; watching = true;
+    map.locate({ watch: true, setView: false, enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+  function setFollow(v) { follow = v; if (locBtn) locBtn.classList.toggle('on', v); }
   var Loc = L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
-    var b = L.DomUtil.create('button', 'locbtn'); b.type = 'button'; b.title = '現在地'; b.textContent = '◎';
-    L.DomEvent.disableClickPropagation(b); L.DomEvent.on(b, 'click', function () { say('現在地を探しています…'); map.locate({ setView: true, maxZoom: 15, enableHighAccuracy: true }); });
+    var b = L.DomUtil.create('button', 'locbtn'); b.type = 'button'; b.title = '現在地'; b.textContent = '◎'; locBtn = b;
+    L.DomEvent.disableClickPropagation(b);
+    L.DomEvent.on(b, 'click', function () {
+      setFollow(true); errShown = false;
+      if (last) map.setView(last.latlng, Math.max(map.getZoom(), 15)); else say('現在地を探しています…');
+      if (!watching) startWatch();
+    });
     return b; } });
   new Loc().addTo(map);
-  var here = L.layerGroup().addTo(map);
+  map.on('dragstart', function () { setFollow(false); });
   map.on('locationfound', function (e) {
-    here.clearLayers();
-    L.circle(e.latlng, { radius: e.accuracy, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(here);
-    L.circleMarker(e.latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(here);
-    say('現在地（誤差 約' + Math.round(e.accuracy) + 'm）');
+    last = e; here.clearLayers();
+    L.circle(e.latlng, { pane: 'here', radius: e.accuracy, color: '#1a73e8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(here);
+    L.circleMarker(e.latlng, { pane: 'here', radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1, interactive: false }).addTo(here);
+    if (follow) { map.panTo(e.latlng); }
+    else if (firstFix && area.contains(e.latlng)) { map.setView(e.latlng, Math.max(map.getZoom(), 14)); }
+    if (firstFix || follow) say('現在地（誤差 約' + Math.round(e.accuracy) + 'm）' + (firstFix && !area.contains(e.latlng) ? '。今いる所は地図の範囲の外です（◎で移動）' : ''));
+    firstFix = false;
   });
-  map.on('locationerror', function () { say('現在地が取れませんでした（位置情報の許可を確認してください）'); });
+  map.on('locationerror', function (e) {
+    if (errShown) return; errShown = true;
+    say(e.code === 1 ? '位置情報が許可されていません（iPhoneの設定→プライバシー→位置情報サービス→Safari を「使用中のみ」に）' : '現在地が取れませんでした（電波や設定を確認してください）');
+  });
+  if (MOBILE || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) startWatch();
 }
 
 var cur = '0';
